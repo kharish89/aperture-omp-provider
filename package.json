@@ -1,0 +1,15 @@
+{
+  "name": "omp-aperture-provider",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configurable Aperture provider with guided endpoint setup and context metadata normalization",
+  "omp": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "scripts": {
+    "setup": "node setup.js"
+  }
+}
