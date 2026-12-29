@@ -19,56 +19,50 @@ export default function (pi) {
     : fallbackAgentDir();
   const config = loadConfig(agentDir);
 
-  if (config) {
-    const { baseUrl, modelOverrides } = config;
-    pi.registerProvider("aperture", {
-      baseUrl,
-      apiKey: "N/A",
-      api: "openai-completions",
-      fetchDynamicModels: async () => discoverModelsByProviderType(
-        {
-          provider: "aperture",
-          api: "openai-completions",
-          baseUrl,
-          discovery: { type: "openai-models-list" },
-        },
-        {
-          fetch: makeDiscoveryFetch(modelOverrides),
-          getBearerApiKeyResolver: async () => undefined,
-        },
-      ),
+  const login = async callbacks => {
+    const endpoint = await callbacks.onPrompt({
+      message: "Aperture endpoint (root or /v1 URL)",
     });
-  }
+    const apiKey = ((await callbacks.onPrompt({
+      message: "API key (blank for an unauthenticated endpoint)",
+      secret: true,
+      allowEmpty: true,
+    })) ?? "").trim();
+    const fixturePath = (await callbacks.onPrompt({
+      message: "Optional model metadata fixture JSON path",
+      allowEmpty: true,
+    })) ?? "";
+    const result = await configure({ agentDir, endpoint, fixturePath, apiKey });
+    callbacks.onProgress?.(
+      `Aperture saved at ${result.configPath}; ${result.modelCount} models discovered. Restart OMP to load it.`,
+    );
+    return apiKey;
+  };
 
-  pi.registerCommand("aperture-setup", {
-    description: "Prompt for an Aperture endpoint, test Tailscale, and save provider metadata configuration",
-    handler: async (args, ctx) => {
-      try {
-        let endpoint = "";
-        let fixturePath = "";
-        if (args.trim()) {
-          const parts = args.trim().split(/\s+/);
-          endpoint = parts[0];
-          fixturePath = parts.slice(1).join(" ");
-        } else {
-          if (!ctx.hasUI) {
-            ctx.ui.notify("Run /aperture-setup in interactive mode or use setup.js from a terminal.", "warning");
-            return;
-          }
-          endpoint = await ctx.ui.input("Aperture endpoint (root or /v1 URL)");
-          if (endpoint === undefined) return;
-          fixturePath = await ctx.ui.input("Optional model metadata fixture JSON path (blank for none)");
-          if (fixturePath === undefined) return;
+  pi.registerProvider("aperture", {
+    ...(config
+      ? {
+          baseUrl: config.baseUrl,
+          apiKey: "N/A",
+          api: "openai-completions",
+          fetchDynamicModels: async apiKey =>
+            discoverModelsByProviderType(
+              {
+                provider: "aperture",
+                api: "openai-completions",
+                baseUrl: config.baseUrl,
+                discovery: { type: "openai-models-list" },
+              },
+              {
+                fetch: makeDiscoveryFetch(config.modelOverrides),
+                getBearerApiKeyResolver: async () => apiKey || undefined,
+              },
+            ),
         }
-
-        const result = await configure({ agentDir, endpoint, fixturePath });
-        ctx.ui.notify(
-          `Aperture saved at ${result.configPath}; ${result.modelCount} models discovered. Restart OMP to load it.`,
-          "info",
-        );
-      } catch (error) {
-        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
-      }
+      : {}),
+    oauth: {
+      name: "Aperture",
+      login,
     },
   });
 }

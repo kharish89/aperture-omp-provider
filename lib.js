@@ -160,11 +160,12 @@ export function makeDiscoveryFetch(overrides = {}) {
   };
 }
 
-export async function probeEndpoint(baseUrl) {
+export async function probeEndpoint(baseUrl, apiKey = "") {
   let response;
   try {
     response = await fetch(`${baseUrl}/models`, {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
     });
   } catch (error) {
     throw new Error(`Could not reach ${baseUrl}/models: ${error.message}`);
@@ -219,7 +220,7 @@ export function checkTailnet(baseUrl) {
   };
 }
 
-export async function configure({ agentDir, endpoint, fixturePath = "" }) {
+export async function configure({ agentDir, endpoint, fixturePath = "", apiKey = "" }) {
   const baseUrl = normalizeEndpoint(endpoint);
   let modelOverrides = {};
   if (fixturePath) {
@@ -236,7 +237,7 @@ export async function configure({ agentDir, endpoint, fixturePath = "" }) {
   if (tailnet.applicable && !tailnet.ok) {
     throw new Error(`Tailnet check failed: ${tailnet.message}`);
   }
-  const discovery = await probeEndpoint(baseUrl);
+  const discovery = await probeEndpoint(baseUrl, apiKey);
   const config = { baseUrl, modelOverrides };
   const file = saveConfig(agentDir, config);
   return { ...discovery, tailnet: tailnet.message, configPath: file };
